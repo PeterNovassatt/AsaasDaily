@@ -257,3 +257,107 @@ extension JiraClient {
         return people.values.sorted { $0.name < $1.name }
     }
 }
+
+// MARK: - O que mudou
+
+extension JiraClient {
+
+    /// Transições de status acontecidas desde `since` nos boards informados.
+    ///
+    /// A JQL faz o filtro no servidor: pedir o changelog de tudo custaria 2,4 MB por
+    /// board (5x o payload da carga normal) para descartar quase tudo no cliente.
+    /// Filtrando antes, são as poucas que mudaram — 1 KB para descobrir quais.
+    func changes(boards: [JiraBoard], since: Date) async -> [StatusChange] {
+        let collected = await withTaskGroup(of: [StatusChange].self) { group in
+            for board in boards {
+                group.addTask { (try? await self.changes(boardId: board.id, since: since)) ?? [] }
+            }
+            var all: [StatusChange] = []
+            for await changes in group { all.append(contentsOf: changes) }
+            return all
+        }
+        // O mesmo card aparece em mais de um board; a transição é a mesma.
+        return Array(Set(collected)).sorted { $0.at > $1.at }
+    }
+
+    func changes(boardId: Int, since: Date) async throws -> [StatusChange] {
+        let jql = """
+            statusCategory != Done AND status CHANGED AFTER "\(Self.jqlDate.string(from: since))"
+            """
+        let data = try await get("/rest/agile/1.0/board/\(boardId)/issue", query: [
+            .init(name: "jql", value: jql),
+            .init(name: "fields", value: "summary,assignee"),
+            .init(name: "expand", value: "changelog"),
+            .init(name: "maxResults", value: String(Self.pageSize))
+        ])
+        return try JSONDecoder().decode(ChangelogPage.self, from: data).changes(since: since)
+    }
+
+    /// O Jira espera a data local no formato "yyyy/MM/dd HH:mm" dentro da JQL.
+    private static let jqlDate: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy/MM/dd HH:mm"
+        return formatter
+    }()
+}
+
+/// Resposta de `expand=changelog`, decodificada só até o que a daily usa.
+private struct ChangelogPage: Decodable {
+    let issues: [Issue]
+
+    struct Issue: Decodable {
+        let key: String
+        let fields: Fields
+        let changelog: Changelog?
+
+        struct Fields: Decodable {
+            let summary: String
+            let assignee: Assignee?
+            struct Assignee: Decodable { let accountId: String }
+        }
+
+        struct Changelog: Decodable {
+            let histories: [History]
+            struct History: Decodable {
+                let created: String
+                let author: Author?
+                let items: [Item]
+                struct Author: Decodable { let displayName: String? }
+                struct Item: Decodable {
+                    let field: String
+                    let fromString: String?
+                    let toString: String?
+                }
+            }
+        }
+    }
+
+    func changes(since: Date) -> [StatusChange] {
+        issues.flatMap { issue in
+            (issue.changelog?.histories ?? []).flatMap { history -> [StatusChange] in
+                guard let at = Self.timestamp.date(from: history.created), at > since else { return [] }
+                return history.items.compactMap { item in
+                    guard item.field == "status",
+                          let from = item.fromString, let to = item.toString else { return nil }
+                    return StatusChange(issueKey: issue.key,
+                                        summary: issue.fields.summary,
+                                        assigneeId: issue.fields.assignee?.accountId,
+                                        from: from,
+                                        to: to,
+                                        at: at,
+                                        authorName: history.author?.displayName)
+                }
+            }
+        }
+    }
+
+    /// O Jira devolve "2026-11-30T09:03:12.345-0300": offset sem dois-pontos, que o
+    /// ISO8601DateFormatter não aceita.
+    private static let timestamp: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSSZ"
+        return formatter
+    }()
+}

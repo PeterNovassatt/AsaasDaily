@@ -43,6 +43,12 @@ struct KanbanColumn: Identifiable, Hashable {
             }
     }
 
+    /// Posição do status na ordem do board, usada para saber se um card avançou
+    /// ou voltou atrás.
+    static func boardIndex(of status: String) -> Int? {
+        boardOrder.firstIndex(of: status.lowercased())
+    }
+
     private static func index(of status: String, in sequence: [String]) -> Int {
         sequence.firstIndex(of: status.lowercased()) ?? sequence.count
     }

@@ -138,6 +138,10 @@ final class DailyModel {
     // MARK: Condução da rodada
 
     func next() {
+        // A rodada passa a existir quando a primeira pessoa fala, não quando os
+        // cards carregam: abrir o app para conferir algo não é uma daily.
+        if !hasStarted { DailyHistory.recordRound() }
+
         if var current = speaker, let index = participants.firstIndex(where: { $0.id == current.id }) {
             current.hasTalked = true
             participants[index] = current

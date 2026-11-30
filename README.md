@@ -38,6 +38,25 @@ pular, voltar e recarregar os cards de uma pessoa sem refazer a rodada.
 | `⌘E` | mostrar/ocultar o épico ou a tarefa-pai nos cards |
 | `⌘?` | guia do app |
 
+## O que mudou desde a última daily
+
+`JiraClient.changes(boards:since:)` devolve as transições de status do período, e
+`DailyHistory` responde desde quando comparar: a última rodada anterior a hoje, ou o
+último dia útil quando não há histórico — numa segunda, sexta, senão a tela viria vazia
+por causa do fim de semana. A rodada é registrada quando a primeira pessoa fala, não
+quando os cards carregam.
+
+O filtro vai na JQL (`status CHANGED AFTER`), não no cliente: pedir `expand=changelog`
+de tudo custa 2,4 MB por board, cinco vezes o payload da carga normal, para descartar
+quase tudo depois. Medido nos três projetos, com os nove boards: 14 transições em um dia
+e 141 em sete, sempre em cerca de 1s.
+
+`collapsed()` junta os movimentos do mesmo card numa linha só, do primeiro status ao
+último, preservando em `hadSetback` e `isRoundTrip` o que o saldo esconderia — um card
+que volta do code review e segue em frente continua sendo assunto de daily.
+
+Ainda não há interface para isso.
+
 ## O épico nos cards
 
 Os cards podem mostrar uma linha com o card pai — o épico, ou a tarefa mãe quando o card
