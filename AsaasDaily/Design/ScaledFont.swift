@@ -63,3 +63,17 @@ extension EnvironmentValues {
         set { self[ShowsParentKey.self] = newValue }
     }
 }
+
+/// Se as frases bem-humoradas aparecem para quem está sem pauta no quadro. Vai
+/// pelo ambiente porque a linha aparece na apresentação e no detalhe, e nenhum
+/// dos dois recebe as preferências inteiras.
+private struct ShowsQuipsKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+extension EnvironmentValues {
+    var showsQuips: Bool {
+        get { self[ShowsQuipsKey.self] }
+        set { self[ShowsQuipsKey.self] = newValue }
+    }
+}

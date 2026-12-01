@@ -31,6 +31,7 @@ struct DailyView: View {
         }
         .environment(\.fontScale, settings.textScale.factor)
         .environment(\.showsParent, settings.showsParent)
+        .environment(\.showsQuips, settings.quipsEnabled)
         .preferredColorScheme(settings.appearance.colorScheme)
         .modifier(FullScreenSync(isPresenting: Binding(
             get: { daily.isPresenting },

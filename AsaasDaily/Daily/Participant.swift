@@ -46,6 +46,19 @@ struct Participant: Identifiable, Hashable {
         KanbanColumn.build(from: cards, mode: mode)
     }
 
+    /// Os projetos em que a pessoa tem card, pelo prefixo da chave ("MBT-5341"
+    /// vira "MBT"). É a área em que ela trabalha hoje, que nenhum campo de
+    /// cadastro do Jira responde.
+    var projectKeys: [String] {
+        var seen: Set<String> = []
+        return cards.compactMap { card in
+            guard let prefix = card.key.split(separator: "-").first.map(String.init),
+                  seen.insert(prefix).inserted
+            else { return nil }
+            return prefix
+        }
+    }
+
     var cardSummary: String {
         switch cards.count {
         case 0: ""

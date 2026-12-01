@@ -23,6 +23,13 @@ final class AppSettings {
 
     /// A linha do card pai nos cards. Entra desligada: no quadro ela come uma das três
     /// linhas úteis do card e costuma repetir o mesmo épico card a card.
+    /// Mostrar uma frase no lugar de "sem cards em review ou em progresso".
+    /// Ligado por padrão, e desligável: nem todo time quer piada na reunião, e a
+    /// tela é projetada para todo mundo.
+    var quipsEnabled: Bool {
+        didSet { UserDefaults.standard.set(quipsEnabled, forKey: Self.quipsKey) }
+    }
+
     var showsParent: Bool {
         didSet { UserDefaults.standard.set(showsParent, forKey: Self.showsParentKey) }
     }
@@ -48,6 +55,7 @@ final class AppSettings {
     private static let showsParentKey = "daily.showsParent"
     private static let rotationKey = "daily.rotation"
     private static let connectionKey = "jira.connection"
+    private static let quipsKey = "daily.quips"
 
     /// O que se sabe da última conversa com o Jira. Atualizado pelo teste de
     /// conexão e lido pela tela de preferências.
@@ -125,6 +133,9 @@ final class AppSettings {
             .flatMap(CardsViewMode.init(rawValue:)) ?? .list
         setupCompleted = defaults.bool(forKey: Self.setupKey)
         showsParent = defaults.bool(forKey: Self.showsParentKey)
+        // Ausente nas preferências de quem já usa o app significa ligado, não
+        // desligado: `bool(forKey:)` devolve false para chave que nunca existiu.
+        quipsEnabled = defaults.object(forKey: Self.quipsKey) as? Bool ?? true
         appearance = (defaults.string(forKey: Self.appearanceKey))
             .flatMap(AppAppearance.init(rawValue:)) ?? .dark
         people = (defaults.data(forKey: Self.peopleKey))

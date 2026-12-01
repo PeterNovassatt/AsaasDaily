@@ -13,6 +13,7 @@ struct PresentationStage: View {
     var onExit: () -> Void = {}
 
     @State private var showsChrome = false
+    @Environment(\.showsQuips) private var showsQuips
 
     private var highlights: [JiraIssue] {
         // O que se discute numa daily: review, progresso e o que estiver travado.
@@ -127,9 +128,8 @@ struct PresentationStage: View {
     @ViewBuilder
     private var cards: some View {
         if highlights.isEmpty {
-            Text("Sem cards em review ou em progresso")
+            EmptyBoardLine(participant: participant, showsQuip: showsQuips)
                 .scaledFont(.title3)
-                .foregroundStyle(Atlas.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 320, maximum: 520), spacing: 14)],

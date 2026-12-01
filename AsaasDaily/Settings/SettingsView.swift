@@ -32,6 +32,7 @@ private struct AccountSettings: View {
             VStack(alignment: .leading, spacing: 18) {
                 credentials
                 connection
+                daily
                 about
             }
             .padding(16)
@@ -199,6 +200,46 @@ private struct AccountSettings: View {
                                               projectCount: await client.projects().count,
                                               checkedAt: .now,
                                               failure: nil)
+    }
+
+    // MARK: Na daily
+
+    private var daily: some View {
+        SettingsSection("Na daily") {
+            SettingsRow(label: "Frases para quem está sem pauta") {
+                Toggle("", isOn: $settings.quipsEnabled)
+                    .toggleStyle(.switch)
+                    .labelsHidden()
+                    .controlSize(.small)
+            }
+
+            RowDivider()
+
+            HStack(spacing: 8) {
+                Image(systemName: "quote.opening")
+                    .scaledFont(size: 11)
+                    .foregroundStyle(Atlas.textTertiary)
+                Text(example)
+                    .scaledFont(size: 11)
+                    .foregroundStyle(Atlas.textTertiary)
+                    .italic()
+                    .lineLimit(2)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+        }
+    }
+
+    /// Um exemplo real, do mesmo catálogo que a tela usa: assim a escolha é feita
+    /// vendo o tom, e não imaginando.
+    private var example: String {
+        guard settings.quipsEnabled else {
+            return "A linha aparece sem complemento: \"Sem cards em review ou em progresso\"."
+        }
+        let quip = Quip.line(personId: settings.people.first?.id ?? "exemplo",
+                             projectKeys: settings.projectKeys)
+        return "Sem cards em review ou em progresso (\(quip))"
     }
 
     // MARK: Sobre

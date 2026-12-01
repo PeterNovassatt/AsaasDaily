@@ -22,6 +22,7 @@ let package = Package(
                 "Daily/ViewMode.swift",
                 "Daily/DailyHistory.swift",
                 "Daily/ChangeWindow.swift",
+                "Daily/Quip.swift",
                 "Daily/DailyRotation.swift",
                 "Design/Atlas.swift",
                 "Design/Palette.swift",
