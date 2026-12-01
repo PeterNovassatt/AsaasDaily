@@ -7,6 +7,9 @@ struct PresentationStage: View {
     let daily: DailyModel
     let participant: Participant
     let namespace: Namespace.ID
+    /// Os projetos da rodada. Projetado numa sala, o título responde a quem chegou
+    /// atrasado qual board está na tela.
+    var context: String = ""
     var onExit: () -> Void = {}
 
     @State private var showsChrome = false
@@ -24,16 +27,20 @@ struct PresentationStage: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            topBar
+                .padding(.horizontal, 56)
+                .padding(.top, 22)
+
             ProgressPips(participants: daily.participants,
                          currentId: participant.id,
                          height: 7, width: 30, spacing: 7)
-                .padding(.top, 26)
+                .padding(.top, 18)
                 .padding(.bottom, 34)
 
             HStack(spacing: 26) {
                 Avatar(person: participant.person, size: 128)
                     .matchedGeometryEffect(id: participant.id, in: namespace)
-                    .overlay { Circle().strokeBorder(Color.accentColor, lineWidth: 3) }
+                    .overlay { Circle().strokeBorder(Atlas.accent, lineWidth: 3) }
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text(participant.name)
@@ -44,18 +51,18 @@ struct PresentationStage: View {
 
                     Text(participant.cardSummary)
                         .scaledFont(.title3)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Atlas.textSecondary)
                 }
 
                 Spacer(minLength: 0)
 
                 VStack(alignment: .trailing, spacing: 8) {
+                    Pill(count: participant.flaggedCards.count, label: "com flag",
+                         color: StatusPalette.blocked)
                     Pill(count: participant.codeReviewCards.count, label: "em review",
                          color: StatusPalette.accent("code review"))
                     Pill(count: participant.inProgressCards.count, label: "em progresso",
                          color: StatusPalette.accent("in progress"))
-                    Pill(count: participant.flaggedCards.count, label: "com flag",
-                         color: Color.red)
                 }
             }
             .padding(.horizontal, 56)
@@ -80,12 +87,40 @@ struct PresentationStage: View {
                 [0, 0.5], [0.5, 0.5], [1, 0.5],
                 [0, 1], [0.5, 1], [1, 1]
             ], colors: [
-                Color.accentColor.opacity(0.22), Color.accentColor.opacity(0.10), Color.accentColor.opacity(0.14),
-                Color.accentColor.opacity(0.06), .clear, .clear,
-                .clear, .clear, Color.accentColor.opacity(0.08)
+                Atlas.accent.opacity(0.22), Atlas.accent.opacity(0.10), Atlas.accent.opacity(0.14),
+                Atlas.accent.opacity(0.06), .clear, .clear,
+                .clear, .clear, Atlas.accent.opacity(0.08)
             ])
-            .background(.background)
+            .background(Atlas.window)
             .ignoresSafeArea()
+        }
+    }
+
+    private var topBar: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 7) {
+                Circle()
+                    .fill(StatusPalette.accent("in progress"))
+                    .frame(width: 7, height: 7)
+                Text(context.isEmpty ? "DAILY" : context.uppercased())
+                    .scaledFont(.caption, weight: .semibold)
+                    .kerning(0.8)
+                    .foregroundStyle(Atlas.textSecondary)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Atlas.card, in: .capsule)
+            .overlay { Capsule().strokeBorder(Atlas.cardBorder, lineWidth: 1) }
+
+            Spacer(minLength: 8)
+
+            // Quem fala não é "o orador": orador é quem conduz a daily, e isso se
+            // decide na aba Time. Aqui é só a posição na fila de hoje.
+            Text("\(daily.spokenCount + 1) de \(daily.totalCount)")
+                .scaledFont(.caption, weight: .medium)
+                .monospacedDigit()
+                .foregroundStyle(Atlas.textTertiary)
         }
     }
 
@@ -94,7 +129,7 @@ struct PresentationStage: View {
         if highlights.isEmpty {
             Text("Sem cards em review ou em progresso")
                 .scaledFont(.title3)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Atlas.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 320, maximum: 520), spacing: 14)],
@@ -107,12 +142,12 @@ struct PresentationStage: View {
                 if remaining > 0 || highlights.count > 6 {
                     Text("mais \(participant.cards.count - min(highlights.count, 6)) cards")
                         .scaledFont(.callout)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(Atlas.textTertiary)
                         .frame(maxWidth: .infinity, minHeight: 72)
                         .background {
                             RoundedRectangle(cornerRadius: 14)
                                 .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [5]))
-                                .foregroundStyle(.quaternary)
+                                .foregroundStyle(Atlas.cardBorder)
                         }
                 }
             }
@@ -143,7 +178,7 @@ struct PresentationStage: View {
             Hint(keys: "⌘K", action: "pular")
             Hint(keys: "esc", action: "sair da apresentação")
         }
-        .foregroundStyle(.tertiary)
+        .foregroundStyle(Atlas.textTertiary)
     }
 
     private struct Hint: View {
@@ -156,7 +191,7 @@ struct PresentationStage: View {
                     .scaledFont(.caption, design: .monospaced)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(.quaternary.opacity(0.4), in: .rect(cornerRadius: 5))
+                    .background(Atlas.hover, in: .rect(cornerRadius: 5))
                 Text(action).scaledFont(.caption)
             }
         }
@@ -202,10 +237,10 @@ private struct StageCard: View {
                 Spacer(minLength: 0)
                 Text(issue.key)
                     .scaledFont(.caption, design: .monospaced)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Atlas.textTertiary)
                 if issue.isFlagged {
                     Image(systemName: "flag.fill")
-                        .foregroundStyle(Color.red)
+                        .foregroundStyle(StatusPalette.blocked)
                         .symbolEffect(.pulse, options: .repeating)
                 }
             }
@@ -219,15 +254,16 @@ private struct StageCard: View {
             if issue.hasParent {
                 Label(issue.parentLabel, systemImage: "arrow.turn.down.right")
                     .scaledFont(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Atlas.textTertiary)
                     .lineLimit(1)
             }
         }
         .padding(16)
-        .background(.regularMaterial, in: .rect(cornerRadius: 14))
+        .background(Atlas.card, in: .rect(cornerRadius: 14))
         .overlay {
             RoundedRectangle(cornerRadius: 14)
-                .strokeBorder(issue.isFlagged ? Color.red : .clear, lineWidth: 1)
+                .strokeBorder(issue.isFlagged ? StatusPalette.blocked : Atlas.cardBorder,
+                              lineWidth: 1)
         }
     }
 }

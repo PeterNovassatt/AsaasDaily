@@ -22,6 +22,7 @@ struct DailyView: View {
                 PresentationStage(daily: daily,
                                   participant: participant,
                                   namespace: stageNamespace,
+                                  context: settings.projectKeys.joined(separator: " · "),
                                   onExit: { withAnimation(.smooth) { daily.isPresenting = false } })
                     .transition(.opacity)
             } else {
