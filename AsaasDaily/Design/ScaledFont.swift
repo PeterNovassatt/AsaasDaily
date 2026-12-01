@@ -68,7 +68,7 @@ extension EnvironmentValues {
 /// pelo ambiente porque a linha aparece na apresentação e no detalhe, e nenhum
 /// dos dois recebe as preferências inteiras.
 private struct ShowsQuipsKey: EnvironmentKey {
-    static let defaultValue = true
+    static let defaultValue = false
 }
 
 extension EnvironmentValues {

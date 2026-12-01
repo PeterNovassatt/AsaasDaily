@@ -23,9 +23,9 @@ final class AppSettings {
 
     /// A linha do card pai nos cards. Entra desligada: no quadro ela come uma das três
     /// linhas úteis do card e costuma repetir o mesmo épico card a card.
-    /// Mostrar uma frase no lugar de "sem cards em review ou em progresso".
-    /// Ligado por padrão, e desligável: nem todo time quer piada na reunião, e a
-    /// tela é projetada para todo mundo.
+    /// Mostrar um complemento bem-humorado na linha de quem está sem pauta.
+    /// Desligado por padrão: a reunião é de trabalho e a tela é projetada para
+    /// todo mundo, então a piada entra por escolha de quem usa, não por omissão.
     var quipsEnabled: Bool {
         didSet { UserDefaults.standard.set(quipsEnabled, forKey: Self.quipsKey) }
     }
@@ -133,9 +133,7 @@ final class AppSettings {
             .flatMap(CardsViewMode.init(rawValue:)) ?? .list
         setupCompleted = defaults.bool(forKey: Self.setupKey)
         showsParent = defaults.bool(forKey: Self.showsParentKey)
-        // Ausente nas preferências de quem já usa o app significa ligado, não
-        // desligado: `bool(forKey:)` devolve false para chave que nunca existiu.
-        quipsEnabled = defaults.object(forKey: Self.quipsKey) as? Bool ?? true
+        quipsEnabled = defaults.bool(forKey: Self.quipsKey)
         appearance = (defaults.string(forKey: Self.appearanceKey))
             .flatMap(AppAppearance.init(rawValue:)) ?? .dark
         people = (defaults.data(forKey: Self.peopleKey))
