@@ -10,3 +10,7 @@ _backup_DailyDriver.app/
 
 # macOS
 .DS_Store
+
+# SwiftPM (o pacote de testes em Package.swift)
+.build/
+.swiftpm/
