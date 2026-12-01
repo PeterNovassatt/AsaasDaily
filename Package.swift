@@ -16,6 +16,7 @@ let package = Package(
             sources: [
                 "Jira/JiraModels.swift",
                 "Jira/StatusChange.swift",
+                "Jira/TeamMerge.swift",
                 "Daily/Participant.swift",
                 "Daily/KanbanColumn.swift",
                 "Daily/ViewMode.swift",

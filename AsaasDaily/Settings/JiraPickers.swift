@@ -83,6 +83,33 @@ struct ProjectPicker: View {
         )
     }
 
+    private var explanation: some View {
+        Label {
+            Text("A lista traz quem é responsável por um card em aberto nos projetos escolhidos. A ordem define quem conduz a daily: arraste para mudar.")
+        } icon: {
+            Image(systemName: "info.circle")
+        }
+        .scaledFont(.caption)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.quinary)
+    }
+
+    /// A posição na escala de condução. Quem não conduz mostra um traço: a vaga
+    /// existe, só não entra na conta.
+    @ViewBuilder
+    private func position(of person: JiraPerson) -> some View {
+        let place = settings.conductorOrder.firstIndex(of: person.id).map { $0 + 1 }
+
+        Text(place.map(String.init) ?? "–")
+            .scaledFont(.caption, design: .monospaced)
+            .foregroundStyle(place == nil ? .tertiary : .secondary)
+            .frame(width: 18, alignment: .trailing)
+            .accessibilityLabel(place.map { "posição \($0) na condução" } ?? "não conduz")
+    }
+
     private func load() async {
         guard settings.credentials.isComplete, !isLoading else { return }
         isLoading = true
@@ -102,16 +129,32 @@ struct TeamPicker: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            explanation
+
             List {
                 ForEach($settings.people) { $person in
                     HStack(spacing: 10) {
                         Toggle(isOn: $person.isSelected) { EmptyView() }
                             .labelsHidden()
 
+                        position(of: person)
+
                         Avatar(person: person, size: 26)
 
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(person.name).lineLimit(1)
+                            HStack(spacing: 6) {
+                                Text(person.name).lineLimit(1)
+                                if person.id == settings.conductor?.id {
+                                    Text("CONDUZ HOJE")
+                                        .scaledFont(size: 9, weight: .semibold)
+                                        .tracking(0.5)
+                                        .foregroundStyle(Atlas.accent)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(Atlas.accent.opacity(StatusPalette.fillOpacity),
+                                                    in: .capsule)
+                                }
+                            }
                             TextField("Apelido", text: Binding(
                                 get: { person.nickname ?? "" },
                                 set: { person.nickname = $0.isEmpty ? nil : $0 }
@@ -121,6 +164,20 @@ struct TeamPicker: View {
                             .foregroundStyle(.secondary)
                         }
                     }
+                    .contextMenu {
+                        // Participar da daily e conduzi-la são coisas diferentes:
+                        // quem entrou no time esta semana fala, mas ainda não puxa
+                        // a reunião. Fica no menu para a lista não ganhar uma
+                        // segunda caixa de marcar que quase ninguém usa.
+                        Toggle("Entra no rodízio de condução", isOn: Binding(
+                            get: { person.isConductor },
+                            set: { person.conducts = $0 }
+                        ))
+                    }
+                }
+                .onMove { source, destination in
+                    settings.people.move(fromOffsets: source, toOffset: destination)
+                    settings.save()
                 }
             }
             .overlay {
@@ -152,6 +209,33 @@ struct TeamPicker: View {
     }
 
     /// Busca quem tem card em aberto, preservando apelidos e marcações já feitas.
+    private var explanation: some View {
+        Label {
+            Text("A lista traz quem é responsável por um card em aberto nos projetos escolhidos. A ordem define quem conduz a daily: arraste para mudar.")
+        } icon: {
+            Image(systemName: "info.circle")
+        }
+        .scaledFont(.caption)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.quinary)
+    }
+
+    /// A posição na escala de condução. Quem não conduz mostra um traço: a vaga
+    /// existe, só não entra na conta.
+    @ViewBuilder
+    private func position(of person: JiraPerson) -> some View {
+        let place = settings.conductorOrder.firstIndex(of: person.id).map { $0 + 1 }
+
+        Text(place.map(String.init) ?? "–")
+            .scaledFont(.caption, design: .monospaced)
+            .foregroundStyle(place == nil ? .tertiary : .secondary)
+            .frame(width: 18, alignment: .trailing)
+            .accessibilityLabel(place.map { "posição \($0) na condução" } ?? "não conduz")
+    }
+
     private func load() async {
         guard !isLoading else { return }
         isLoading = true
@@ -161,15 +245,7 @@ struct TeamPicker: View {
         let boards = await client.boards(projectKeys: settings.projectKeys)
         let found = await client.assignees(boards: boards)
 
-        let existing = Dictionary(uniqueKeysWithValues: settings.people.map { ($0.id, $0) })
-        settings.people = found.map { person in
-            var merged = person
-            if let old = existing[person.id] {
-                merged.nickname = old.nickname
-                merged.isSelected = old.isSelected
-            }
-            return merged
-        }
+        settings.people = settings.people.merged(withFound: found)
         settings.save()
     }
 }
