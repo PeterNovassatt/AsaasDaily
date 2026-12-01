@@ -1,31 +1,41 @@
 import SwiftUI
 
-/// Cor aqui só existe quando carrega informação. Superfícies, textos e separadores
-/// ficam com o sistema (`.secondary`, `.quaternary`, materiais), como no AsaasDeck —
-/// é o que mantém o app parecido com o resto do macOS em qualquer aparência.
+/// A cor de cada status do board.
 ///
-/// A cor da marca entra uma vez só, no AccentColor do asset catalog
-/// (`#0038E5` do Atlas no claro, `#5B8DFF` no escuro), e daí o sistema a espalha
-/// pelos controles sozinho.
+/// Cor aqui só existe quando carrega informação: é o que permite reconhecer a
+/// coluna sem ler o rótulo. Os onze tons saem do Atlas, afastados entre si o
+/// bastante para não se confundirem, e cada um vem com um ícone — quem não
+/// distingue verde de laranja ainda lê a coluna.
+///
+/// Superfície nunca é tingida com cor de status. A cor aparece no ícone, no texto
+/// da pílula e num preenchimento a 12%; borda de 1px só em bloqueado e em
+/// card-gatilho, que são os dois casos que pedem atenção imediata.
 enum StatusPalette {
 
-    /// Nove status convivem no board: a cor é o que permite reconhecer a coluna sem
-    /// ler. Os tons saem das semânticas do Atlas, afastados entre si o bastante
-    /// para não se confundirem.
-    private static let colors: [String: Color] = [
-        "code review":    .orange,
-        "in progress":    .green,
-        "to do":          .blue,
-        "backlog":        .secondary,
-        "in refinement":  .purple,
-        "in preparation": .teal,
-        "prioritized":    .pink,
-        "product review": .indigo,
-        "rollout":        .mint
+    /// Preenchimento das pílulas e dos contadores. Acima disto a superfície começa
+    /// a competir com o texto por cima dela.
+    static let fillOpacity = 0.12
+
+    private static let colors: [String: (dark: Int, light: Int)] = [
+        "backlog":        (0x9AA4B3, 0x64748B),
+        "in refinement":  (0xAF73DD, 0x8B5CF6),
+        "in preparation": (0x70BCBA, 0x0D9488),
+        "prioritized":    (0xFF86A8, 0xEC4899),
+        "to do":          (0x488AF5, 0x1F61FF),
+        "in progress":    (0x75B798, 0x10B981),
+        "code review":    (0xEDA268, 0xF97316),
+        "product review": (0xE8B2F6, 0xC026D3),
+        "rollout":        (0xBBD983, 0x84CC16)
     ]
 
+    /// Bloqueado e card-gatilho não são colunas do board: são marcações que podem
+    /// cair sobre um card de qualquer status.
+    static let blocked = Atlas.dynamic(dark: 0xEA868F, light: 0xEF4444)
+    static let trigger = Atlas.dynamic(dark: 0xFDB246, light: 0xF59E0B)
+
     static func accent(_ status: String) -> Color {
-        colors[status.lowercased()] ?? .secondary
+        guard let pair = colors[status.lowercased()] else { return Atlas.textTertiary }
+        return Atlas.dynamic(dark: pair.dark, light: pair.light)
     }
 
     /// Ícone junto da cor: quem não distingue verde de laranja ainda lê a coluna.

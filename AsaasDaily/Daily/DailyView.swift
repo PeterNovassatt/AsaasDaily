@@ -62,6 +62,8 @@ struct DailyView: View {
             ParticipantSidebar(daily: daily, selection: $selection)
         } detail: {
             detail
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Atlas.window)
                 .navigationTitle(shown?.name ?? "AsaasDaily")
                 .navigationSubtitle(subtitle)
                 .toolbar { toolbarContent }

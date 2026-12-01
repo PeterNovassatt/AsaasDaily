@@ -28,7 +28,11 @@ struct ParticipantSidebar: View {
             }
         }
         .listStyle(.sidebar)
-        .navigationSplitViewColumnWidth(min: 200, ideal: 232, max: 300)
+        // A lista do sistema traz o próprio fundo; escondê-lo é o que deixa a
+        // superfície do Atlas aparecer sem cobrir a seleção nem o foco.
+        .scrollContentBackground(.hidden)
+        .background(Atlas.sidebar)
+        .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 320)
     }
 
     private var upcoming: [Participant] {
