@@ -42,8 +42,12 @@ struct JiraPerson: Identifiable, Hashable, Codable, Sendable {
     var nickname: String?
     var isActive: Bool = true
     var isSelected: Bool = false
+    /// Participa do rodízio de condução. É opcional de propósito: quem já usava o
+    /// app tem o time salvo sem este campo, e um Bool puro faria a leitura falhar.
+    var conducts: Bool?
 
     var displayName: String { nickname ?? name }
+    var isConductor: Bool { conducts ?? true }
 }
 
 struct JiraProject: Identifiable, Hashable, Codable, Sendable {

@@ -46,12 +46,58 @@ final class AppSettings {
     private static let textScaleKey = "daily.textScale"
     private static let setupKey = "daily.setupCompleted"
     private static let showsParentKey = "daily.showsParent"
+    private static let rotationKey = "daily.rotation"
 
     var isConfigured: Bool {
         credentials.isComplete && !projectKeys.isEmpty && people.contains(where: \.isSelected)
     }
 
     var selectedPeople: [JiraPerson] { people.filter { $0.isActive && $0.isSelected } }
+
+    // MARK: Condução da daily
+
+    /// A volta em andamento. A ordem base é a da lista de time; o que muda aqui é
+    /// de quem é a vez e as trocas por ausência, que valem só até a volta fechar.
+    private(set) var rotation = DailyRotation()
+
+    /// Quem entra no rodízio, na ordem das configurações.
+    var conductorOrder: [String] { selectedPeople.filter(\.isConductor).map(\.id) }
+
+    var conductor: JiraPerson? { person(rotation.currentId) }
+    var nextConductor: JiraPerson? { person(rotation.nextId(base: conductorOrder)) }
+
+    private func person(_ id: String?) -> JiraPerson? {
+        id.flatMap { wanted in people.first { $0.id == wanted } }
+    }
+
+    /// Quem conduziria hoje não veio: troca de lugar com o próximo e conduz na
+    /// daily seguinte.
+    func skipConductor() {
+        rotation.skip(base: conductorOrder)
+        saveRotation()
+    }
+
+    /// A daily acabou: a vez passa para o próximo.
+    func completeRotation(at date: Date = .now) {
+        rotation.completeRound(at: date, base: conductorOrder)
+        saveRotation()
+    }
+
+    /// Acerta a volta com o time atual. Chamado toda vez que o time é salvo,
+    /// porque alguém pode ter entrado, saído ou deixado o rodízio.
+    private func syncRotation() {
+        let base = conductorOrder
+        if rotation.cycle.isEmpty {
+            rotation = .starting(from: base)
+        } else {
+            rotation.reconcile(with: base)
+        }
+    }
+
+    private func saveRotation() {
+        guard let data = try? JSONEncoder().encode(rotation) else { return }
+        UserDefaults.standard.set(data, forKey: Self.rotationKey)
+    }
 
     /// O setup aparece só para quem nunca configurou nada: quem já tem credencial e
     /// time (inclusive vindo do app anterior) começa direto na daily.
@@ -72,8 +118,12 @@ final class AppSettings {
         people = (defaults.data(forKey: Self.peopleKey))
             .flatMap { try? JSONDecoder().decode([JiraPerson].self, from: $0) } ?? []
 
+        rotation = (defaults.data(forKey: Self.rotationKey))
+            .flatMap { try? JSONDecoder().decode(DailyRotation.self, from: $0) } ?? DailyRotation()
+
         if !defaults.bool(forKey: Self.importedKey) { importLegacyIfNeeded() }
         if !setupCompleted && isConfigured { setupCompleted = true }
+        syncRotation()
     }
 
     func save() {
@@ -84,6 +134,8 @@ final class AppSettings {
         if let data = try? JSONEncoder().encode(people) {
             defaults.set(data, forKey: Self.peopleKey)
         }
+        syncRotation()
+        saveRotation()
     }
 
     /// Uma única vez: puxa o que já estava configurado no app anterior.

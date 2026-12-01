@@ -57,6 +57,28 @@ que volta do code review e segue em frente continua sendo assunto de daily.
 
 Ainda não há interface para isso.
 
+## Quem conduz a daily
+
+A condução gira entre as pessoas do time, uma por dia, na ordem da lista em
+Preferências → Time. A ordem é arrastável e quem não deve entrar no rodízio pode
+ficar de fora sem sair do time.
+
+Três regras que não são óbvias:
+
+**A vez passa quando a daily termina, não quando ela começa.** Um feriado, ou um
+dia em que ninguém rodou a reunião, não consome a vez de ninguém. Abrir o app de
+novo à tarde também não.
+
+**Passar a vez é uma troca, não um pulo.** Se quem conduziria hoje faltou, ela
+troca de lugar com a próxima pessoa e conduz na daily seguinte. Ninguém perde a
+vez por ter faltado.
+
+**A troca morre no fim da volta.** Quando todo mundo tiver conduzido, a próxima
+volta recomeça da ordem das Preferências, limpa.
+
+Alguém que entra no time durante uma volta entra no fim dela, sem furar a fila de
+quem já estava esperando.
+
 ## O épico nos cards
 
 Os cards podem mostrar uma linha com o card pai — o épico, ou a tarefa mãe quando o card
@@ -130,6 +152,21 @@ uma aprovação de code owner, que o `.github/CODEOWNERS` define como o dono.
 
 Apagar a branch e reescrever o histórico (force push) estão bloqueados para todo mundo
 que não seja admin. Uma aprovação é descartada se vier um push novo depois dela.
+
+## Testes
+
+As regras que não aparecem na tela têm teste: a folha ganhando do pai, o
+agrupamento dos movimentos de um mesmo card, a volta para a sexta numa
+segunda-feira e o rodízio de condução. Quando erram, a tela continua plausível e
+ninguém percebe.
+
+```
+swift test
+```
+
+O `Package.swift` existe só para isso: compila os arquivos de lógica fora da
+interface. O aplicativo continua sendo compilado pelo `AsaasDaily.xcodeproj`, que
+não sabe deste pacote.
 
 ## Requisitos
 

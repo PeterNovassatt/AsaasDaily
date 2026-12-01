@@ -20,6 +20,7 @@ let package = Package(
                 "Daily/KanbanColumn.swift",
                 "Daily/ViewMode.swift",
                 "Daily/DailyHistory.swift",
+                "Daily/DailyRotation.swift",
                 "Design/Palette.swift",
             ]
         ),

@@ -50,6 +50,11 @@ struct DailyView: View {
         .onChange(of: daily.speaker?.id) { _, new in
             withAnimation(.smooth) { selection = new }
         }
+        // A vez de conduzir passa quando a daily termina, não quando ela começa:
+        // abrir o app e desistir no meio não pode consumir a vez de ninguém.
+        .onChange(of: daily.isFinished) { _, finished in
+            if finished { settings.completeRotation() }
+        }
     }
 
     private var splitView: some View {
