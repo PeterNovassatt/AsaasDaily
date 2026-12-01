@@ -139,3 +139,49 @@ struct BlockedTests {
         #expect(mudancas.advanced == 0)
     }
 }
+
+@Suite("Saída de produção")
+struct DoneTests {
+
+    @Test("Tirar de Done e devolver para To Do é recuo, não movimento lateral")
+    func saidaDeDoneEhRecuo() {
+        let volta = mudanca("MBT-5302", de: "Done", para: "To Do", em: .now)
+
+        #expect(volta.direction == .backward)
+        #expect([volta].regressed == 1)
+        #expect([volta].advanced == 0)
+    }
+
+    @Test("Chegar em Done é o avanço mais longo do fluxo")
+    func chegarEmDoneAvanca() {
+        let entrega = mudanca("MBT-1", de: "Rollout", para: "Done", em: .now)
+
+        #expect(entrega.direction == .forward)
+        #expect([entrega].regressed == 0)
+    }
+}
+
+@Suite("Impedimento pela flag")
+struct FlaggedTests {
+
+    @Test("A flag sobrevive a somar os movimentos do card numa linha só")
+    func flagSobreviveAoColapso() throws {
+        let cedo = Date(timeIntervalSince1970: 1_000)
+        let tarde = Date(timeIntervalSince1970: 2_000)
+        var primeiro = mudanca("MB-1", de: "To Do", para: "In Progress", em: cedo)
+        primeiro.isFlagged = true
+        var segundo = mudanca("MB-1", de: "In Progress", para: "Code Review", em: tarde)
+        segundo.isFlagged = true
+
+        let linha = try #require([primeiro, segundo].collapsed().first)
+
+        #expect(linha.steps == 2)
+        #expect(linha.isFlagged)
+        #expect([linha].flagged == 1)
+    }
+
+    @Test("Card sem flag não entra na conta dos impedidos")
+    func semFlagNaoConta() {
+        #expect([mudanca("MB-2", de: "To Do", para: "In Progress", em: .now)].flagged == 0)
+    }
+}

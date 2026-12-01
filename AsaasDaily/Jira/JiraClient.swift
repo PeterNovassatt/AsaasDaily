@@ -268,9 +268,14 @@ extension JiraClient {
     /// board (5x o payload da carga normal) para descartar quase tudo no cliente.
     /// Filtrando antes, são as poucas que mudaram — 1 KB para descobrir quais.
     func changes(boards: [JiraBoard], since: Date) async -> [StatusChange] {
+        let field = await flaggedFieldId()
         let collected = await withTaskGroup(of: [StatusChange].self) { group in
             for board in boards {
-                group.addTask { (try? await self.changes(boardId: board.id, since: since)) ?? [] }
+                group.addTask {
+                    (try? await self.changes(boardId: board.id,
+                                             since: since,
+                                             flaggedFieldId: field)) ?? []
+                }
             }
             var all: [StatusChange] = []
             for await changes in group { all.append(contentsOf: changes) }
@@ -280,17 +285,21 @@ extension JiraClient {
         return Array(Set(collected)).sorted { $0.at > $1.at }
     }
 
-    func changes(boardId: Int, since: Date) async throws -> [StatusChange] {
+    func changes(boardId: Int,
+                 since: Date,
+                 flaggedFieldId: String) async throws -> [StatusChange] {
         let jql = """
             statusCategory != Done AND status CHANGED AFTER "\(Self.jqlDate.string(from: since))"
             """
         let data = try await get("/rest/agile/1.0/board/\(boardId)/issue", query: [
             .init(name: "jql", value: jql),
-            .init(name: "fields", value: "summary,assignee"),
+            .init(name: "fields", value: "summary,assignee,\(flaggedFieldId)"),
             .init(name: "expand", value: "changelog"),
             .init(name: "maxResults", value: String(Self.pageSize))
         ])
-        return try JSONDecoder().decode(ChangelogPage.self, from: data).changes(since: since)
+        let decoder = JSONDecoder()
+        decoder.userInfo[.flaggedFieldId] = flaggedFieldId
+        return try decoder.decode(ChangelogPage.self, from: data).changes(since: since)
     }
 
     /// O Jira espera a data local no formato "yyyy/MM/dd HH:mm" dentro da JQL.
@@ -314,7 +323,32 @@ private struct ChangelogPage: Decodable {
         struct Fields: Decodable {
             let summary: String
             let assignee: Assignee?
+            let isFlagged: Bool
+
             struct Assignee: Decodable { let accountId: String }
+            private struct FlagOption: Decodable { let value: String? }
+            private enum Keys: String, CodingKey { case summary, assignee }
+            private struct AnyKey: CodingKey {
+                var stringValue: String
+                var intValue: Int? { nil }
+                init?(stringValue: String) { self.stringValue = stringValue }
+                init?(intValue: Int) { nil }
+                init(_ name: String) { self.stringValue = name }
+            }
+
+            init(from decoder: Decoder) throws {
+                let container = try decoder.container(keyedBy: Keys.self)
+                summary = (try? container.decode(String.self, forKey: .summary)) ?? ""
+                assignee = try? container.decode(Assignee.self, forKey: .assignee)
+
+                // A flag chega como lista de opções; vazia ou ausente é sem flag.
+                guard let field = decoder.userInfo[.flaggedFieldId] as? String,
+                      let dynamic = try? decoder.container(keyedBy: AnyKey.self),
+                      let options = try? dynamic.decodeIfPresent([FlagOption].self,
+                                                                 forKey: AnyKey(field))
+                else { isFlagged = false; return }
+                isFlagged = !options.isEmpty
+            }
         }
 
         struct Changelog: Decodable {
@@ -346,7 +380,8 @@ private struct ChangelogPage: Decodable {
                                         from: from,
                                         to: to,
                                         at: at,
-                                        authorName: history.author?.displayName)
+                                        authorName: history.author?.displayName,
+                                        isFlagged: issue.fields.isFlagged)
                 }
             }
         }

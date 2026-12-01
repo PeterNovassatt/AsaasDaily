@@ -15,6 +15,10 @@ struct StatusChange: Identifiable, Hashable, Sendable {
     let at: Date
     /// Quem fez a transição, quando o Jira informa.
     let authorName: String?
+    /// O card está marcado com a flag do Jira. É assim que o time sinaliza
+    /// impedimento — não movendo o card para um status "Blocked", que a maioria
+    /// dos boards nem tem.
+    var isFlagged = false
     /// Quantos movimentos foram somados nesta linha. Ver `collapsed()`.
     var steps: Int = 1
     /// O card andou para trás em algum momento do período, mesmo que o saldo
@@ -67,6 +71,7 @@ extension [StatusChange] {
                                 to: last.to,
                                 at: last.at,
                                 authorName: last.authorName,
+                                isFlagged: first.isFlagged,
                                 steps: ordered.count,
                                 hadSetback: ordered.contains { $0.direction == .backward })
         }
@@ -89,4 +94,8 @@ extension [StatusChange] {
     /// fluxo de propósito: um card bloqueado não avançou nem voltou, ele parou.
     /// Por isso é contado à parte, e não entra em `advanced` nem em `regressed`.
     var blocked: Int { count { $0.to.lowercased() == "blocked" } }
+
+    /// Cards que se mexeram no período e estão com a flag levantada. É o que a
+    /// daily precisa destravar: alguém mexeu nele e ele continua impedido.
+    var flagged: Int { count(where: \.isFlagged) }
 }

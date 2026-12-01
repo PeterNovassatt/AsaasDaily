@@ -94,7 +94,10 @@ struct OpeningView: View {
             ChangeCounter(value: changes.regressed, label: "voltou atrás", note: "atenção",
                           symbol: "arrow.down", tint: StatusPalette.trigger,
                           needsAttention: true)
-            ChangeCounter(value: changes.blocked, label: "bloqueados", note: "impedimento",
+            // A flag, e não um status "Blocked": é assim que o time sinaliza
+            // impedimento, e o board deles nem tem essa coluna.
+            ChangeCounter(value: changes.flagged + changes.blocked,
+                          label: "impedidos", note: "com flag",
                           symbol: "flag.fill", tint: StatusPalette.blocked,
                           needsAttention: true)
         }
@@ -152,12 +155,25 @@ struct OpeningView: View {
 struct ChangeRow: View {
     let change: StatusChange
 
-    private var isBlocked: Bool { change.to.lowercased() == "blocked" }
+    private var isBlocked: Bool { change.isFlagged || change.to.lowercased() == "blocked" }
     private var isSetback: Bool { change.direction == .backward || change.hadSetback }
 
     private var tint: Color? {
         if isBlocked { return StatusPalette.blocked }
         if isSetback { return StatusPalette.trigger }
+        return nil
+    }
+
+    /// O que aconteceu de errado, quando aconteceu.
+    ///
+    /// Um card pode terminar o período adiante de onde começou e ainda assim ter
+    /// voltado atrás no caminho — é o caso do review reprovado e refeito. Dizer
+    /// "voltou para Code Review" nessa situação afirmaria algo que não ocorreu:
+    /// o saldo foi de avanço, o recuo ficou no meio.
+    private var setbackNote: String? {
+        if change.isRoundTrip { return "Saiu e voltou para \(change.to)" }
+        if change.direction == .backward { return "Voltou para \(change.to)" }
+        if change.hadSetback { return "Voltou atrás no caminho" }
         return nil
     }
 
@@ -172,7 +188,14 @@ struct ChangeRow: View {
                 .scaledFont(size: 11, weight: .semibold)
                 .foregroundStyle(isSetback ? StatusPalette.trigger : Atlas.textTertiary)
 
-            StatusPill(status: change.to, isBlocked: isBlocked)
+            StatusPill(status: change.to, isBlocked: change.to.lowercased() == "blocked")
+
+            if change.isFlagged {
+                Image(systemName: "flag.fill")
+                    .scaledFont(size: 10)
+                    .foregroundStyle(StatusPalette.blocked)
+                    .help("Card com flag no Jira")
+            }
 
             Text(change.summary)
                 .scaledFont(size: 13)
@@ -181,8 +204,8 @@ struct ChangeRow: View {
 
             Spacer(minLength: 8)
 
-            if isSetback {
-                Text("Voltou para \(change.to)")
+            if let note = setbackNote {
+                Text(note)
                     .scaledFont(size: 11, weight: .medium)
                     .foregroundStyle(StatusPalette.trigger)
             }

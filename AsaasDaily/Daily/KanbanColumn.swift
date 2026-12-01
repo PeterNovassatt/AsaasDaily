@@ -27,9 +27,13 @@ struct KanbanColumn: Identifiable, Hashable {
     }
 
     /// No quadro vale a ordem do board do Jira, que o time já tem na cabeça.
+    /// "Done" fecha a ordem: sem ele, tirar um card de produção e devolvê-lo para
+    /// a fila não era lido como recuo — e esse é o movimento mais grave que a
+    /// daily pode ter para discutir. "Blocked" fica de fora de propósito: um card
+    /// bloqueado não avançou nem voltou, ele parou, e é contado à parte.
     private static let boardOrder = [
         "backlog", "in refinement", "in preparation", "prioritized",
-        "to do", "in progress", "code review", "product review", "rollout"
+        "to do", "in progress", "code review", "product review", "rollout", "done"
     ]
 
     static func build(from cards: [JiraIssue], mode: CardsViewMode = .list) -> [KanbanColumn] {
