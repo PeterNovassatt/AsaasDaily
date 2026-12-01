@@ -47,6 +47,13 @@ final class AppSettings {
     private static let setupKey = "daily.setupCompleted"
     private static let showsParentKey = "daily.showsParent"
     private static let rotationKey = "daily.rotation"
+    private static let connectionKey = "jira.connection"
+
+    /// O que se sabe da última conversa com o Jira. Atualizado pelo teste de
+    /// conexão e lido pela tela de preferências.
+    var connection: ConnectionState = .unknown {
+        didSet { saveConnection() }
+    }
 
     var isConfigured: Bool {
         credentials.isComplete && !projectKeys.isEmpty && people.contains(where: \.isSelected)
@@ -94,6 +101,11 @@ final class AppSettings {
         }
     }
 
+    private func saveConnection() {
+        guard let data = try? JSONEncoder().encode(connection) else { return }
+        UserDefaults.standard.set(data, forKey: Self.connectionKey)
+    }
+
     private func saveRotation() {
         guard let data = try? JSONEncoder().encode(rotation) else { return }
         UserDefaults.standard.set(data, forKey: Self.rotationKey)
@@ -117,6 +129,9 @@ final class AppSettings {
             .flatMap(AppAppearance.init(rawValue:)) ?? .dark
         people = (defaults.data(forKey: Self.peopleKey))
             .flatMap { try? JSONDecoder().decode([JiraPerson].self, from: $0) } ?? []
+
+        connection = (defaults.data(forKey: Self.connectionKey))
+            .flatMap { try? JSONDecoder().decode(ConnectionState.self, from: $0) } ?? .unknown
 
         rotation = (defaults.data(forKey: Self.rotationKey))
             .flatMap { try? JSONDecoder().decode(DailyRotation.self, from: $0) } ?? DailyRotation()

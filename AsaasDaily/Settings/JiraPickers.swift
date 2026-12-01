@@ -49,6 +49,7 @@ struct ProjectPicker: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
             .overlay {
                 if isLoading { ProgressView() }
                 else if projects.isEmpty {
@@ -69,6 +70,7 @@ struct ProjectPicker: View {
             }
             .padding(10)
         }
+        .settingsSurface()
         .task { await load() }
     }
 
@@ -81,33 +83,6 @@ struct ProjectPicker: View {
                 settings.save()
             }
         )
-    }
-
-    private var explanation: some View {
-        Label {
-            Text("A lista traz quem é responsável por um card em aberto nos projetos escolhidos. A ordem define quem conduz a daily: arraste para mudar.")
-        } icon: {
-            Image(systemName: "info.circle")
-        }
-        .scaledFont(.caption)
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quinary)
-    }
-
-    /// A posição na escala de condução. Quem não conduz mostra um traço: a vaga
-    /// existe, só não entra na conta.
-    @ViewBuilder
-    private func position(of person: JiraPerson) -> some View {
-        let place = settings.conductorOrder.firstIndex(of: person.id).map { $0 + 1 }
-
-        Text(place.map(String.init) ?? "–")
-            .scaledFont(.caption, design: .monospaced)
-            .foregroundStyle(place == nil ? .tertiary : .secondary)
-            .frame(width: 18, alignment: .trailing)
-            .accessibilityLabel(place.map { "posição \($0) na condução" } ?? "não conduz")
     }
 
     private func load() async {
@@ -180,6 +155,7 @@ struct TeamPicker: View {
                     settings.save()
                 }
             }
+            .scrollContentBackground(.hidden)
             .overlay {
                 if isLoading { ProgressView() }
                 else if settings.people.isEmpty {
@@ -201,6 +177,7 @@ struct TeamPicker: View {
             }
             .padding(10)
         }
+        .settingsSurface()
         .onChange(of: settings.people) { _, _ in settings.save() }
         .task {
             guard loadsAutomatically, settings.people.isEmpty else { return }
