@@ -5,6 +5,10 @@ struct DailyView: View {
     let daily: DailyModel
 
     @State private var selection: Participant.ID?
+    /// De quando comparar na abertura. É escolha do momento, não preferência: a
+    /// pergunta certa quase sempre é "desde a última daily", e quem precisa de
+    /// mais troca ali mesmo.
+    @State private var changeWindow: ChangeWindow = .lastDaily
     @Namespace private var stageNamespace
     @Environment(\.colorScheme) private var systemScheme
 
@@ -59,12 +63,15 @@ struct DailyView: View {
 
     private var splitView: some View {
         NavigationSplitView {
-            ParticipantSidebar(daily: daily, selection: $selection)
+            ParticipantSidebar(daily: daily,
+                               settings: settings,
+                               selection: $selection,
+                               onStart: advance)
         } detail: {
             detail
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Atlas.window)
-                .navigationTitle(shown?.name ?? "AsaasDaily")
+                .navigationTitle(daily.isOpening ? "AsaasDaily" : (shown?.name ?? "AsaasDaily"))
                 .navigationSubtitle(subtitle)
                 .toolbar { toolbarContent }
         }
@@ -97,6 +104,8 @@ struct DailyView: View {
                 Button("Configurar agora") { settings.sheet = .setup }
                     .buttonStyle(.borderedProminent)
             }
+        } else if daily.isOpening {
+            OpeningView(daily: daily, window: $changeWindow)
         } else if let participant = shown {
             ParticipantDetail(participant: participant,
                               isSpeaking: participant.id == daily.speaker?.id,
@@ -157,15 +166,19 @@ struct DailyView: View {
             }
         }
 
+        // Lista e quadro são formas de ver os cards de uma pessoa: na abertura
+        // ainda não há pessoa escolhida, então a escolha não teria efeito.
         ToolbarItem(placement: .primaryAction) {
-            Picker("Visualização", selection: $settings.cardsViewMode) {
-                ForEach(CardsViewMode.allCases) { mode in
-                    Label(mode.label, systemImage: mode.symbol).tag(mode)
+            if !daily.isOpening {
+                Picker("Visualização", selection: $settings.cardsViewMode) {
+                    ForEach(CardsViewMode.allCases) { mode in
+                        Label(mode.label, systemImage: mode.symbol).tag(mode)
+                    }
                 }
+                .pickerStyle(.segmented)
+                .labelStyle(.iconOnly)
+                .help("Alternar entre lista e quadro")
             }
-            .pickerStyle(.segmented)
-            .labelStyle(.iconOnly)
-            .help("Alternar entre lista e quadro")
         }
 
         ToolbarItemGroup(placement: .primaryAction) {

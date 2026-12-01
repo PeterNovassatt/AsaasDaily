@@ -29,6 +29,20 @@ final class DailyModel {
     /// Pilha de quem já falou, para voltar uma pessoa por vez.
     private var spokenHistory: [String] = []
 
+    // MARK: Abertura
+
+    /// O que andou no board desde o corte, já com os movimentos de cada card
+    /// somados numa linha só.
+    private(set) var changes: [StatusChange] = []
+    private(set) var isLoadingChanges = false
+    private(set) var changesSince: Date?
+    /// A abertura só sai da frente quando a daily começa: é a tela que responde
+    /// "o que aconteceu desde ontem" antes de alguém falar.
+    var isOpening: Bool { !hasStarted }
+    /// Se já há board carregado para perguntar o histórico. A abertura aparece
+    /// antes disso ficar pronto, então ela precisa saber quando tentar de novo.
+    var hasBoards: Bool { !boards.isEmpty }
+
     private var client: JiraClient?
     private var boards: [JiraBoard] = []
 
@@ -76,6 +90,20 @@ final class DailyModel {
 
         buildRound(issues: issues, people: people.filter { $0.isActive && $0.isSelected })
         refreshBoardCounters(from: issues)
+    }
+
+    /// Busca o que mudou no board desde o corte do período escolhido.
+    ///
+    /// Roda depois da carga dos cards e não bloqueia a rodada: se o changelog
+    /// falhar ou demorar, a daily continua funcionando sem a tela de abertura.
+    func loadChanges(window: ChangeWindow) async {
+        guard let client, !boards.isEmpty, !isLoadingChanges else { return }
+        isLoadingChanges = true
+        defer { isLoadingChanges = false }
+
+        let since = window.since()
+        changesSince = since
+        changes = await client.changes(boards: boards, since: since).collapsed()
     }
 
     /// Ordem de fala: quem tem card em Code Review entra primeiro, depois In Progress,

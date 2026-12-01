@@ -84,4 +84,9 @@ extension [StatusChange] {
     /// Conta quem andou para trás em algum momento, não só quem terminou atrás.
     var regressed: Int { count { $0.direction == .backward || $0.hadSetback } }
     var enteredReview: Int { count { $0.to.lowercased().hasSuffix("review") } }
+
+    /// "Blocked" é um status do board como os outros, mas fica fora da ordem do
+    /// fluxo de propósito: um card bloqueado não avançou nem voltou, ele parou.
+    /// Por isso é contado à parte, e não entra em `advanced` nem em `regressed`.
+    var blocked: Int { count { $0.to.lowercased() == "blocked" } }
 }

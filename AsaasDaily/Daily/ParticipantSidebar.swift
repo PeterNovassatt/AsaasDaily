@@ -5,7 +5,9 @@ import SwiftUI
 /// na rodada.
 struct ParticipantSidebar: View {
     let daily: DailyModel
+    let settings: AppSettings
     @Binding var selection: Participant.ID?
+    let onStart: () -> Void
 
     var body: some View {
         List(selection: $selection) {
@@ -28,11 +30,41 @@ struct ParticipantSidebar: View {
             }
         }
         .listStyle(.sidebar)
+        // Antes de a daily começar, o topo responde de quem é a vez de conduzir e
+        // o rodapé oferece a única ação que importa nesse momento.
+        .safeAreaInset(edge: .top) { conductor }
+        .safeAreaInset(edge: .bottom) { starter }
         // A lista do sistema traz o próprio fundo; escondê-lo é o que deixa a
         // superfície do Atlas aparecer sem cobrir a seleção nem o foco.
         .scrollContentBackground(.hidden)
         .background(Atlas.sidebar)
         .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 320)
+    }
+
+    @ViewBuilder
+    private var conductor: some View {
+        if daily.isOpening, let person = settings.conductor {
+            ConductorCard(conductor: person,
+                          next: settings.nextConductor,
+                          onSwap: { withAnimation(.smooth) { settings.skipConductor() } })
+                .padding(.horizontal, 10)
+                .padding(.top, 10)
+        }
+    }
+
+    @ViewBuilder
+    private var starter: some View {
+        if daily.isOpening && !daily.participants.isEmpty {
+            Button(action: onStart) {
+                Label("Iniciar daily", systemImage: "play.fill")
+                    .scaledFont(size: 13, weight: .semibold)
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .keyboardShortcut(.space, modifiers: [])
+            .padding(10)
+        }
     }
 
     private var upcoming: [Participant] {

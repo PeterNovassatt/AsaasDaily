@@ -117,3 +117,25 @@ struct StatusChangeTests {
         #expect(porPessoa["u1"]?.map(\.issueKey) == ["MB-2", "MB-1"])
     }
 }
+
+@Suite("Cards que pararam")
+struct BlockedTests {
+
+    @Test("Bloquear não é avançar nem voltar atrás")
+    func bloqueioFicaDeFora() {
+        let mudancas = [mudanca("PIX-1", de: "In Progress", para: "Blocked", em: .now),
+                        mudanca("PIX-2", de: "In Progress", para: "Code Review", em: .now)]
+
+        #expect(mudancas.blocked == 1)
+        #expect(mudancas.advanced == 1)
+        #expect(mudancas.regressed == 0)
+    }
+
+    @Test("O status fora da ordem do board não desloca as contagens")
+    func statusDesconhecidoNaoConta() {
+        let mudancas = [mudanca("PIX-3", de: "Blocked", para: "In Progress", em: .now)]
+
+        #expect(mudancas.blocked == 0)
+        #expect(mudancas.advanced == 0)
+    }
+}
