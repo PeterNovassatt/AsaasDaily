@@ -29,6 +29,17 @@ final class DailyModel {
     /// Pilha de quem já falou, para voltar uma pessoa por vez.
     private var spokenHistory: [String] = []
 
+    /// Quando a primeira pessoa começou a falar e quando a última terminou. Só
+    /// isso: a daily inteira dura minutos, e cronometrar cada fala transformaria
+    /// a reunião numa corrida contra o relógio — que não é o que o time quer.
+    private(set) var startedAt: Date?
+    private(set) var finishedAt: Date?
+
+    var duration: TimeInterval? {
+        guard let startedAt else { return nil }
+        return (finishedAt ?? .now).timeIntervalSince(startedAt)
+    }
+
     // MARK: Abertura
 
     /// O que andou no board desde o corte, já com os movimentos de cada card
@@ -168,7 +179,10 @@ final class DailyModel {
     func next() {
         // A rodada passa a existir quando a primeira pessoa fala, não quando os
         // cards carregam: abrir o app para conferir algo não é uma daily.
-        if !hasStarted { DailyHistory.recordRound() }
+        if !hasStarted {
+            DailyHistory.recordRound()
+            startedAt = .now
+        }
 
         if var current = speaker, let index = participants.firstIndex(where: { $0.id == current.id }) {
             current.hasTalked = true
@@ -176,6 +190,7 @@ final class DailyModel {
             spokenHistory.append(current.id)
         }
         speaker = participants.first { !$0.hasTalked }
+        if speaker == nil, finishedAt == nil { finishedAt = .now }
         relabelQueue()
     }
 
@@ -203,6 +218,7 @@ final class DailyModel {
 
         participants[index].hasTalked = false
         speaker = participants[index]
+        finishedAt = nil
         relabelQueue()
     }
 
@@ -216,6 +232,8 @@ final class DailyModel {
     func reset(credentials: JiraCredentials, projectKeys: [String], people: [JiraPerson]) async {
         speaker = nil
         spokenHistory = []
+        startedAt = nil
+        finishedAt = nil
         await load(credentials: credentials, projectKeys: projectKeys, people: people)
     }
 

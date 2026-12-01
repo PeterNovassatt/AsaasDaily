@@ -12,13 +12,25 @@ struct DailyView: View {
     @Namespace private var stageNamespace
     @Environment(\.colorScheme) private var systemScheme
 
+    private var summary: DailySummary {
+        DailySummary(duration: daily.duration,
+                     people: daily.totalCount,
+                     changes: daily.changes)
+    }
+
     private var shown: Participant? {
         daily.participants.first { $0.id == selection } ?? daily.speaker
     }
 
     var body: some View {
         Group {
-            if daily.isPresenting, let participant = daily.speaker ?? shown {
+            if daily.isPresenting, daily.isFinished {
+                SummaryStage(summary: summary,
+                             isPresenting: true,
+                             onRestart: { Task { await reload() } },
+                             onExit: { withAnimation(.smooth) { daily.isPresenting = false } })
+                    .transition(.opacity)
+            } else if daily.isPresenting, let participant = daily.speaker ?? shown {
                 PresentationStage(daily: daily,
                                   participant: participant,
                                   namespace: stageNamespace,
@@ -117,13 +129,7 @@ struct DailyView: View {
                               onRefresh: { Task { await daily.refreshSpeaker() } },
                               onOpen: open)
         } else if daily.isFinished {
-            ContentUnavailableView {
-                Label("Daily concluída", systemImage: "checkmark.seal")
-            } description: {
-                Text("Todo mundo falou.")
-            } actions: {
-                Button("Nova rodada") { Task { await reload() } }
-            }
+            SummaryStage(summary: summary, onRestart: { Task { await reload() } })
         } else {
             ContentUnavailableView {
                 Label("Pronto para começar", systemImage: "person.2.wave.2")
