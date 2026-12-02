@@ -3,75 +3,206 @@ import SwiftUI
 /// Seleção de projetos e de participantes. São os mesmos controles nas preferências e no
 /// setup inicial — quem já passou pelo setup reencontra a tela que conhece em ⌘,.
 
+/// Os projetos do Jira que alimentam a daily.
+///
+/// São algumas centenas, e por muito tempo chegavam numa lista única, ordenada
+/// pela chave, com os escolhidos empurrados para o topo e a busca solta acima.
+/// Duas coisas consertam isso: o que já está escolhido sai da lista e vira um
+/// bloco próprio, que cabe na tela inteira sem rolagem; e o que sobra se separa
+/// pela categoria que o próprio Jira já dá.
 struct ProjectPicker: View {
     @Bindable var settings: AppSettings
 
     @State private var projects: [JiraProject] = []
     @State private var search = ""
     @State private var isLoading = false
+    @FocusState private var isSearching: Bool
 
-    /// Com algumas centenas de projetos, quem já está marcado precisa ficar à vista —
-    /// senão a pessoa não consegue conferir o que escolheu sem rolar a lista inteira.
-    private var filtered: [JiraProject] {
-        let matching = search.isEmpty ? projects : projects.filter {
-            $0.key.localizedCaseInsensitiveContains(search)
-                || $0.name.localizedCaseInsensitiveContains(search)
+    private var selected: [JiraProject] {
+        let keys = Set(settings.projectKeys)
+        return projects.filter { keys.contains($0.key) }.sorted { $0.key < $1.key }
+    }
+
+    /// O que a busca deixa passar, já sem os escolhidos: eles estão logo acima e
+    /// repeti-los aqui faria a mesma linha aparecer duas vezes na tela.
+    private var available: [JiraProject] {
+        let keys = Set(settings.projectKeys)
+        return projects.filter { project in
+            guard !keys.contains(project.key) else { return false }
+            guard !search.isEmpty else { return true }
+            return project.key.localizedCaseInsensitiveContains(search)
+                || project.name.localizedCaseInsensitiveContains(search)
         }
-        let selected = Set(settings.projectKeys)
-        return matching.sorted { lhs, rhs in
-            let left = selected.contains(lhs.key), right = selected.contains(rhs.key)
-            return left == right ? lhs.key < rhs.key : left
+    }
+
+    /// Agrupado pela categoria do Jira, em ordem alfabética, com os sem categoria
+    /// por último. Se nenhuma categoria estiver preenchida na instância, o
+    /// agrupamento não acontece: um cabeçalho único sobre a lista inteira não
+    /// diria nada.
+    private var groups: [(name: String?, projects: [JiraProject])] {
+        let byCategory = Dictionary(grouping: available) { $0.category }
+        guard byCategory.count > 1 || byCategory.keys.first.flatMap({ $0 }) != nil else {
+            return [(nil, available.sorted { $0.key < $1.key })]
         }
+        return byCategory
+            .map { (name: $0.key, projects: $0.value.sorted { $0.key < $1.key }) }
+            .sorted { lhs, rhs in
+                switch (lhs.name, rhs.name) {
+                case (nil, _): false
+                case (_, nil): true
+                case let (left?, right?): left.localizedStandardCompare(right) == .orderedAscending
+                }
+            }
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Buscar projeto", text: $search)
-                    .textFieldStyle(.plain)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-
-            Divider()
+            searchField
+            chosen
 
             List {
-                ForEach(filtered) { project in
-                    Toggle(isOn: binding(for: project)) {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(project.key).scaledFont(.body, weight: .medium)
-                            Text(project.name)
-                                .scaledFont(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
+                ForEach(groups, id: \.name) { group in
+                    Section {
+                        ForEach(group.projects) { project in
+                            ProjectRow(project: project, isOn: binding(for: project))
+                        }
+                    } header: {
+                        if let name = group.name {
+                            Text(name)
+                                .scaledFont(size: 10, weight: .semibold)
+                                .tracking(0.5)
+                                .foregroundStyle(Atlas.textTertiary)
                         }
                     }
                 }
             }
+            .listStyle(.inset)
             .scrollContentBackground(.hidden)
-            .overlay {
-                if isLoading { ProgressView() }
-                else if projects.isEmpty {
-                    ContentUnavailableView("Nenhum projeto", systemImage: "square.grid.2x2",
-                                           description: Text("Confira o e-mail e o token do Jira."))
-                }
-            }
+            .overlay { status }
 
-            Divider()
-
-            HStack {
-                Text("\(settings.projectKeys.count) selecionados")
-                    .scaledFont(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button("Recarregar") { Task { await load() } }
-                    .disabled(isLoading)
-            }
-            .padding(10)
+            footer
         }
         .settingsSurface()
         .task { await load() }
+    }
+
+    // MARK: Busca
+
+    /// O campo estava solto no topo, sem moldura, encostado na lista: parecia
+    /// texto da tela até alguém clicar nele por acaso.
+    private var searchField: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "magnifyingglass")
+                .scaledFont(size: 11)
+                .foregroundStyle(Atlas.textTertiary)
+
+            TextField("", text: $search,
+                      prompt: Text("Buscar por chave ou nome")
+                          .foregroundStyle(Atlas.textTertiary))
+                .textFieldStyle(.plain)
+                .focused($isSearching)
+                .scaledFont(size: 12)
+                .foregroundStyle(Atlas.textPrimary)
+                .onSubmit { isSearching = false }
+
+            if !search.isEmpty {
+                Button {
+                    search = ""
+                    isSearching = true
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .scaledFont(size: 11)
+                        .foregroundStyle(Atlas.textTertiary)
+                }
+                .buttonStyle(.plain)
+                .help("Limpar a busca")
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(Atlas.card, in: .rect(cornerRadius: 7))
+        .overlay {
+            RoundedRectangle(cornerRadius: 7)
+                .strokeBorder(isSearching ? Atlas.accent : Atlas.cardBorder, lineWidth: 1)
+        }
+        .animation(.smooth(duration: 0.15), value: isSearching)
+        .padding(.horizontal, 14)
+        .padding(.top, 12)
+        .padding(.bottom, 10)
+    }
+
+    // MARK: Escolhidos
+
+    /// Quem já foi escolhido fica à vista e sai com um clique. Antes era preciso
+    /// achar a linha de novo no meio das centenas para desmarcá-la.
+    @ViewBuilder
+    private var chosen: some View {
+        if !selected.isEmpty {
+            VStack(alignment: .leading, spacing: 7) {
+                Text("NA DAILY")
+                    .scaledFont(size: 10, weight: .semibold)
+                    .tracking(0.6)
+                    .foregroundStyle(Atlas.textTertiary)
+
+                FlowLayout(spacing: 6) {
+                    ForEach(selected) { project in
+                        ProjectChip(project: project) {
+                            withAnimation(.smooth(duration: 0.2)) {
+                                binding(for: project).wrappedValue = false
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.bottom, 10)
+            .transition(.opacity.combined(with: .move(edge: .top)))
+        }
+    }
+
+    // MARK: Moldura
+
+    @ViewBuilder
+    private var status: some View {
+        if isLoading && projects.isEmpty {
+            ProgressView()
+        } else if projects.isEmpty {
+            ContentUnavailableView("Nenhum projeto", systemImage: "square.grid.2x2",
+                                   description: Text("Confira o e-mail e o token do Jira."))
+        } else if available.isEmpty && !search.isEmpty {
+            ContentUnavailableView.search(text: search)
+        } else if available.isEmpty {
+            ContentUnavailableView("Todos escolhidos", systemImage: "checkmark.circle",
+                                   description: Text("Os \(projects.count) projetos visíveis já estão na daily."))
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "square.grid.2x2")
+                .scaledFont(size: 10)
+                .foregroundStyle(Atlas.textTertiary)
+            Text("\(settings.projectKeys.count)")
+                .scaledFont(size: 12, weight: .semibold)
+                .foregroundStyle(Atlas.textPrimary)
+                .contentTransition(.numericText())
+            Text(settings.projectKeys.count == 1 ? "projeto na daily" : "projetos na daily")
+                .scaledFont(size: 11)
+                .foregroundStyle(Atlas.textTertiary)
+
+            Spacer(minLength: 8)
+
+            if isLoading && !projects.isEmpty { ProgressView().controlSize(.small) }
+            Button("Recarregar") { Task { await load() } }
+                .disabled(isLoading)
+                .help("Busca de novo os projetos que este acesso enxerga no Jira.")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(Atlas.card)
+        .overlay(alignment: .top) {
+            Rectangle().fill(Atlas.cardBorder).frame(height: 1)
+        }
     }
 
     private func binding(for project: JiraProject) -> Binding<Bool> {
@@ -90,6 +221,123 @@ struct ProjectPicker: View {
         isLoading = true
         defer { isLoading = false }
         projects = await JiraClient(credentials: settings.credentials).projects()
+    }
+}
+
+/// Uma linha da lista de projetos. A chave vem numa pílula monoespaçada porque é
+/// por ela que as pessoas reconhecem o projeto — é o prefixo que aparece em todo
+/// card.
+private struct ProjectRow: View {
+    let project: JiraProject
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            HStack(spacing: 9) {
+                Text(project.key)
+                    .scaledFont(size: 11, weight: .semibold, design: .monospaced)
+                    .foregroundStyle(Atlas.textSecondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Atlas.hover, in: .rect(cornerRadius: 4))
+
+                Text(project.name)
+                    .scaledFont(size: 12)
+                    .foregroundStyle(Atlas.textPrimary)
+                    .lineLimit(1)
+            }
+        }
+        .padding(.vertical, 1)
+    }
+}
+
+/// Um projeto já escolhido, com o X para tirá-lo.
+private struct ProjectChip: View {
+    let project: JiraProject
+    let onRemove: () -> Void
+
+    @State private var isHovering = false
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Text(project.key)
+                .scaledFont(size: 11, weight: .semibold, design: .monospaced)
+                .foregroundStyle(Atlas.accent)
+
+            Button(action: onRemove) {
+                Image(systemName: "xmark")
+                    .scaledFont(size: 8, weight: .bold)
+                    .foregroundStyle(isHovering ? Atlas.accent : Atlas.textTertiary)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(Atlas.accent.opacity(StatusPalette.fillOpacity), in: .capsule)
+        .overlay {
+            Capsule().strokeBorder(Atlas.accent.opacity(isHovering ? 0.5 : 0), lineWidth: 1)
+        }
+        .onHover { isHovering = $0 }
+        .animation(.smooth(duration: 0.15), value: isHovering)
+        .help("Tirar \(project.name) da daily")
+    }
+}
+
+/// Dispõe os filhos em linha e quebra para a próxima quando não cabem. O
+/// `HStack` não quebra e o `Grid` daria colunas iguais, que não é o caso de
+/// pílulas com larguras diferentes.
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? .infinity
+        let rows = arrange(subviews: subviews, in: width)
+        let height = rows.map(\.height).reduce(0, +)
+            + spacing * CGFloat(max(0, rows.count - 1))
+        return CGSize(width: proposal.width ?? rows.map(\.width).max() ?? 0, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize,
+                       subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in arrange(subviews: subviews, in: bounds.width) {
+            var x = bounds.minX
+            for index in row.indices {
+                let size = subviews[index].sizeThatFits(.unspecified)
+                subviews[index].place(at: CGPoint(x: x, y: y + (row.height - size.height) / 2),
+                                      proposal: ProposedViewSize(size))
+                x += size.width + spacing
+            }
+            y += row.height + spacing
+        }
+    }
+
+    private struct Row {
+        var indices: [Int] = []
+        var width: CGFloat = 0
+        var height: CGFloat = 0
+    }
+
+    private func arrange(subviews: Subviews, in width: CGFloat) -> [Row] {
+        var rows: [Row] = []
+        var current = Row()
+
+        for index in subviews.indices {
+            let size = subviews[index].sizeThatFits(.unspecified)
+            let needed = current.indices.isEmpty ? size.width : current.width + spacing + size.width
+
+            if needed > width, !current.indices.isEmpty {
+                rows.append(current)
+                current = Row()
+            }
+
+            current.width = current.indices.isEmpty ? size.width : current.width + spacing + size.width
+            current.height = max(current.height, size.height)
+            current.indices.append(index)
+        }
+
+        if !current.indices.isEmpty { rows.append(current) }
+        return rows
     }
 }
 
